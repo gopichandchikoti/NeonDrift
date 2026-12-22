@@ -44,8 +44,7 @@ export class App implements Nav {
   constructor(private readonly parts: AppParts) {
     const { store, persistent } = createDefaultStore();
     const settings = new SettingsStore(store);
-    const progress = new ProgressStore(store);
-    progress.saveWorks = progress.saveWorks && persistent;
+    const progress = new ProgressStore(store, persistent);
     const audio = new AudioKit();
     audio.apply(settings.value);
     this.toasts = h('div', { class: 'toast-layer', 'aria-hidden': 'true' });

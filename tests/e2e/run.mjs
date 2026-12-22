@@ -153,7 +153,7 @@ await test('endless and the daily challenge open after Electric Alley and can be
   await waitSnap(page, (s) => s.mode === 'run');
   await page.waitForTimeout(600);
   await shot(page, '06-daily');
-});
+}, { needsHook: true });
 
 await test('with reduced motion the interface stops animating and the setting sticks', {
   context: { ...PHONE, reducedMotion: 'reduce' },

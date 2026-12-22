@@ -5,7 +5,7 @@ import type { DriveScene, SceneBridge } from '../game/scenes/drive-scene';
 import { Session, type RunMode, type RunResult } from '../game/session';
 import type { Stage } from '../game/levels/types';
 import type { WorldEvent } from '../game/systems/world-types';
-import { dateKey } from '../services/progress';
+import { dateKey, type RunReport } from '../services/progress';
 import { reducedMotion } from '../services/settings';
 import { Hud } from '../ui/hud';
 import { h } from '../ui/dom';
@@ -32,7 +32,9 @@ export class RunFlow implements SceneBridge {
   private hud: Hud | null = null;
   private spec: RunSpec | null = null;
   private pauseDialog: OpenDialog | null = null;
-  private recorded = false;
+  /** What the finished run changed. Set as soon as the run ends, before the results appear. */
+  private report: RunReport | null = null;
+  private resultsShown = false;
   private readonly fails = new Map<string, number>();
   private readonly attract: Attract;
   private mode: 'idle' | 'attract' | 'run' = 'idle';
@@ -102,7 +104,9 @@ export class RunFlow implements SceneBridge {
     this.hud?.update(session);
     this.ctx.audio.drive.update(w.car.speed, Math.abs(w.slip), w.boostTicks > 0, w.running && !session.paused);
     this.ctx.audio.music.setIntensity(musicIntensity(w.combo.level, w.boostTicks > 0));
-    if (session.result && !this.recorded) this.finish(session.result);
+    // Saved the instant the run ends: a quick restart, Back or closing the app must not lose it.
+    if (session.outcome) this.report ??= this.save(session.outcome);
+    if (session.result && this.report && !this.resultsShown) this.finish(session.result, this.report);
   }
 
   // ---- starting and leaving ----------------------------------------------------------------------------------
@@ -116,7 +120,8 @@ export class RunFlow implements SceneBridge {
   start(spec: RunSpec): void {
     this.leaveRun();
     this.spec = spec;
-    this.recorded = false;
+    this.report = null;
+    this.resultsShown = false;
     const built = this.build(spec);
     if (!built) return this.ctx.nav.quitToMenu();
     const { session, district, seed } = built;
@@ -236,14 +241,17 @@ export class RunFlow implements SceneBridge {
 
   // ---- finishing -----------------------------------------------------------------------------------------------
 
-  private finish(result: RunResult): void {
-    this.recorded = true;
+  private save(outcome: RunResult): RunReport {
+    const { stage, verdict } = outcome;
+    if (stage) this.fails.set(stage.id, verdict.stars > 0 ? 0 : (this.fails.get(stage.id) ?? 0) + 1);
+    const key = this.spec?.kind === 'daily' ? this.spec.key : dateKey(this.ctx.now());
+    return this.ctx.progress.record(outcome, key);
+  }
+
+  private finish(result: RunResult, report: RunReport): void {
+    this.resultsShown = true;
     this.ctx.audio.drive.stop();
     this.ctx.audio.music.stop();
-    const stage = result.stage;
-    const key = this.spec?.kind === 'daily' ? this.spec.key : dateKey(this.ctx.now());
-    const report = this.ctx.progress.record(result, key);
-    if (stage) this.fails.set(stage.id, result.verdict.stars > 0 ? 0 : (this.fails.get(stage.id) ?? 0) + 1);
     this.hud?.el.remove();
     this.hud = null;
     const view = buildResults(this.ctx, result, report, { retry: () => this.ctx.nav.restart() });

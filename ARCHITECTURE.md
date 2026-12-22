@@ -278,16 +278,18 @@ Scoring rules live in `world-rules.ts`, `drift.ts`, and `combo.ts`; numeric tuni
 
 ```mermaid
 flowchart TD
-    End[World finishes or crashes] --> Delay[Session waits for end effect]
-    Delay --> Judge[Judge finish, objective, and score thresholds]
+    End[World finishes or crashes] --> Judge[Judge finish, objective, and score thresholds]
     Judge --> Result[Create RunResult with stats and verdict]
     Result --> Once[RunFlow records exactly once]
     Once --> Progress[ProgressStore applies result to a copy]
     Progress --> Stage[Stage record or local mode leaderboard]
     Stage --> Unlocks[Totals, achievements, cars, and palettes]
     Unlocks --> Save[Validate garage and commit save with backup]
-    Save --> Screen[Results screen: retry, next stage, or leave]
+    Save --> Delay[Session waits for end effect]
+    Delay --> Screen[Results screen: retry, next stage, or leave]
 ```
+
+The result is saved before the end effect plays, so a quick restart, Back or closing the app keeps it.
 
 A stage receives zero stars if the car crashes or its objective is not met, even if the score is high.
 Finishing with the objective earns one star; calibrated score thresholds award two or three. The two score
@@ -539,7 +541,7 @@ what actually ran; the generated stage table below can be refreshed independentl
 
 | Check | Observed result |
 |---|---|
-| Unit/integration suite | 15 files, 208 tests passed. |
+| Unit/integration suite | 2026-12-21: 15 files, 211 tests passed. |
 | Typecheck, lint, web build | Passed. Production web bundle approximately 1.62 MiB. |
 | Coverage | Statements 98.06%, branches 93.08%, functions 96.59%, lines 98.95%, within the configured scope. |
 | Authored levels | All 60 recordings finished, met their objectives, and reproduced recorded score/time; zero validator issues. |

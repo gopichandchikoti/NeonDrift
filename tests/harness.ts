@@ -36,12 +36,16 @@ export interface Harness {
   button(name: RegExp | string): HTMLElement;
 }
 
-export function mount(options: { progress?: unknown; settings?: unknown; tutorialDone?: boolean } = {}): Harness {
+export function mount(
+  options: { progress?: unknown; settings?: unknown; tutorialDone?: boolean } = {},
+  beforeStart: () => unknown = () => undefined,
+): Harness {
   localStorage.clear();
   const data = { tutorialDone: options.tutorialDone ?? true, ...(options.progress as object | undefined) };
   localStorage.setItem('neon-drift.progress', JSON.stringify({ version: 1, data }));
   if (options.settings) localStorage.setItem('neon-drift.settings', JSON.stringify({ version: 1, data: options.settings }));
   document.body.innerHTML = '<div id="app"><div id="game"></div><div id="ui"></div><div id="live"></div></div>';
+  beforeStart();
   const ui = document.getElementById('ui') as HTMLElement;
   const live = document.getElementById('live') as HTMLElement;
   const scene = new FakeScene();

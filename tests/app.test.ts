@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeInput } from '../src/game/levels/runner';
 import { stageById } from '../src/game/levels/catalog';
 import { STAGE_DEFS } from '../src/game/levels/stages';
 import { mount, stubBrowser } from './harness';
 
 beforeEach(() => stubBrowser());
+afterEach(() => vi.restoreAllMocks());
 
 const done = { stars: 1, bestScore: 100, bestTicks: null, attempts: 1, cleared: true };
 const cleared = (count: number): Record<string, unknown> => ({
@@ -49,6 +50,20 @@ describe('starting up', () => {
   it('warns when saving is not possible', () => {
     const h = mount();
     h.app.ctx.progress.saveWorks = false;
+    h.app.show('menu');
+    expect(h.ui.textContent).toContain('Saving is blocked');
+  });
+});
+
+describe('a browser that blocks storage', () => {
+  it('still says that progress is not kept after the first change to it', () => {
+    const blocked = vi.spyOn(Storage.prototype, 'setItem');
+    const h = mount({}, () => blocked.mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    }));
+    h.app.ctx.progress.update((p) => {
+      p.tutorialDone = true;
+    });
     h.app.show('menu');
     expect(h.ui.textContent).toContain('Saving is blocked');
   });
@@ -213,6 +228,33 @@ describe('a run', () => {
     expect(h.scene.session?.world.shield).toBe(true);
     expect(document.querySelector('.toast')?.textContent).toContain('free shield');
     expect(h.app.ctx.progress.value.stages['1-01']?.attempts).toBe(3);
+  });
+
+  it('keeps an endless score when the player restarts before the run-over screen appears', () => {
+    const h = mount({ progress: cleared(10) });
+    h.app.flow.seedFor = () => 5;
+    h.app.playEndless();
+    const session = h.scene.session;
+    h.until(() => (session?.world.stats.score ?? 0) > 0);
+    session?.setSource('pointer', true);
+    h.until(() => session?.world.running === false);
+    const score = session?.world.stats.score;
+    h.app.restart(); // the R key
+    expect(h.ui.querySelector('.results')).toBeNull();
+    expect(h.app.flow.running).toBe(true);
+    expect(h.app.ctx.progress.value.endless).toMatchObject({ runs: 1, best: score });
+  });
+
+  it('keeps a cleared stage when Android back is pressed while the car is still rolling to a stop', () => {
+    const h = mount();
+    h.app.playStage('1-01');
+    const session = h.scene.session;
+    const stage = stageById('1-01');
+    if (!session || !stage?.calibration) throw new Error('setup');
+    session.script = decodeInput(stage.calibration.input);
+    h.until(() => !session.world.running);
+    h.app.back();
+    expect(h.app.ctx.progress.value.stages['1-01']).toMatchObject({ cleared: true, attempts: 1 });
   });
 
   it('records endless runs and shows a run-over screen with the local rank', () => {

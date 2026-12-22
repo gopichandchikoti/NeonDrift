@@ -40,6 +40,9 @@ export class Session {
   paused = false;
   /** Fraction (0..1) of a step not yet simulated: lets the renderer interpolate between two states. */
   alpha = 0;
+  /** Final from the moment the run ends, so it can be saved at once. */
+  outcome: RunResult | null = null;
+  /** The same outcome, once the crash or the finish has played out and the results may appear. */
   result: RunResult | null = null;
   /** The car as it was one step ago, for interpolation. */
   prev: { x: number; y: number; heading: number };
@@ -111,6 +114,7 @@ export class Session {
       steps += 1;
     }
     if (steps === MAX_STEPS_PER_FRAME) this.acc = 0;
+    this.outcome = this.judge();
     this.alpha = this.world.running ? this.acc / DT_MS : 0;
     events.push(...this.world.events);
     this.world.events.length = 0;
@@ -124,14 +128,18 @@ export class Session {
       for (let i = Math.round(ms / DT_MS); i > 0; i--) this.world.step(NO_INPUT);
     }
     this.endClock += ms;
-    if (this.endClock < END_DELAY_MS[status]) return;
-    const stats = this.world.stats;
+    if (this.endClock >= END_DELAY_MS[status]) this.result = this.outcome;
+  }
+
+  private judge(): RunResult | null {
+    const { status, stats } = this.world;
+    if (status === 'racing') return null;
     const stage = this.stage;
     const finished = status === 'finished';
     const verdict = stage
       ? judgeRun(stage, stats, finished)
       : { finished, objectiveMet: true, stars: 0 as const };
-    this.result = { mode: this.mode, stage, outcome: status, stats, verdict, seconds: stats.ticks * DT };
+    return { mode: this.mode, stage, outcome: status, stats, verdict, seconds: stats.ticks * DT };
   }
 
   private updateCue(): void {

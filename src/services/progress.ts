@@ -169,7 +169,9 @@ export class ProgressStore {
   /** False when the browser refused to store anything: play continues, but nothing will be remembered. */
   saveWorks = true;
 
-  constructor(store: KeyValueStore) {
+  /** `persistent` is false when the store only lasts for this visit, as when the browser blocks storage. */
+  constructor(store: KeyValueStore, private readonly persistent = true) {
+    this.saveWorks = persistent;
     this.slot = new SaveSlot(store, spec);
     this.loadInfo = this.slot.load();
     this.current = this.enforceGarage(this.loadInfo.value);
@@ -189,7 +191,7 @@ export class ProgressStore {
 
   private commit(next: Progress): void {
     this.current = this.enforceGarage(next);
-    this.saveWorks = this.slot.save(this.current);
+    this.saveWorks = this.slot.save(this.current) && this.persistent;
   }
 
   record(run: RunResult, today: string): RunReport {
